@@ -343,3 +343,98 @@ exploit, XSS, or any exploit delivery, and we do **not** weaponize. **Steganogra
 **New roadmap:** `qr-stego`, `pvd`, `robust-luminance`, `lsb-seed`, `nonlinear-lsb`, `iterative`,
 `polyglot`, `robust-luminance`, FLAC, `watermark`, `steganalysis` (scoring upgrade), PDF whitespace
 word-shift, Office XML, etc.
+
+
+---
+
+## 13. Next development plan — security, steganography, GUI, and bug fixes
+
+This section is an implementation plan, not a claim that the items below are already implemented. Keep the status labels accurate: mark an item implemented only after code changes, round-trip tests, malformed-input tests, and relevant regression tests pass.
+
+### 13.1 Encryption and key management
+
+**Keep AES-256-GCM as the default authenticated-encryption method.** Do not describe Base64, hexadecimal, XOR, or RC4 as secure encryption. Base64 and hex are encodings; XOR is obfuscation; RC4 is obsolete and should be retained only in clearly labelled legacy-detection/decode paths if compatibility requires it.
+
+Planned improvements:
+
+1. Keep the payload envelope versioned and explicit: KDF identifier, KDF parameters, 16-byte random salt, 12-byte GCM nonce, ciphertext, and authentication tag. Reject truncated or malformed envelopes before attempting decryption.
+2. Authenticate security-relevant container metadata. Serialize the selected header fields canonically and supply them as AES-GCM associated data (AAD), or move them into an authenticated encrypted envelope. Define exactly which fields are authenticated and preserve backward compatibility through a format-version change.
+3. Enforce nonce uniqueness per key. Generate nonces with a cryptographically secure random source; never reuse a nonce with the same AES-GCM key. Document per-key usage limits.
+4. Benchmark and tune scrypt parameters on supported Windows/Linux hardware. Store KDF parameters with the envelope, validate safe upper bounds before allocating resources, and avoid silently accepting attacker-controlled excessive work factors. Consider Argon2id as an optional modern KDF after dependency, packaging, and interoperability review.
+5. Validate password type/length, salt length, nonce length, minimum ciphertext/tag length, and key length. Catch only expected dependency/import and authentication errors; do not hide unrelated programming errors behind broad exception handlers.
+6. Return a clear wrong-password/tampering error without exposing plaintext or secret material. Never log passwords, derived keys, plaintext payloads, or sensitive metadata.
+7. Add tamper tests: flip bits in ciphertext, tag, nonce, salt, and authenticated header fields; all invalid cases must fail closed. Add tests for wrong passwords, truncated blobs, empty payloads, large payloads, and old-format compatibility.
+8. Treat CRC32 only as an accidental-corruption check, never as cryptographic authentication. AES-GCM authentication is the security boundary for encrypted payloads.
+
+### 13.2 Highest-value missing steganography methods
+
+Implement incrementally through the existing Method registry. Each method must have a precise carrier list, capacity calculation, explicit lossless/lossy behavior, deterministic decoding, and a documented threat/robustness model.
+
+**Image priority**
+1. JPEG DCT coefficient embedding, then evaluate F5-style matrix encoding. Use a maintained coefficient-level JPEG library; do not decode and re-encode pixels and call that DCT embedding. Test across JPEG quality settings, metadata stripping, and repeated save cycles.
+2. Pixel Value Differencing (PVD), with overflow/underflow prevention, adaptive capacity, and image-quality measurements. Compare detectability against current LSB/LSB-match methods.
+3. DWT transform-domain embedding. Specify wavelet, sub-band selection, quantization, synchronization, and robustness trade-offs.
+4. Robust block-luminance embedding with error-correction coding. Treat JPEG recompression survival as an experimental target, not a guarantee; measure results across a defined quality/resizing corpus.
+5. Seeded/nonlinear LSB as optional variants, not replacements for transform-domain methods. Define secure seed derivation and ensure the decoder can reproduce the carrier order.
+
+**Audio priority**
+1. Parity coding and phase coding for uncompressed PCM, with controlled distortion and objective audio-quality tests.
+2. Echo hiding with defined delay/decay parameters and listening tests.
+3. Spread-spectrum embedding with synchronization and robustness evaluation.
+4. Expand format support only after codec round-trip tests; do not claim LSB survives lossy MP3/AAC/OGG recompression.
+
+**Video priority**
+1. Frame/keyframe embedding with an explicit frame-selection and synchronization strategy.
+2. Unused stream/track or subtitle/metadata injection as a separate, clearly detectable container method.
+3. Motion-vector embedding only after codec-aware parsing and tests across re-encoding. Document that ordinary video transcoding can destroy hidden data.
+
+**Additional coverage**
+- GIF palette/delay; PDF incremental updates and invisible text; Office XML/revision/hidden-slide methods; SQLite freelist/page slack; QR error-correction-based hiding; linguistic/synonym and HTML/XML attribute-order methods; ELF padding.
+- Watermarking should be a separate feature from secret-file steganography: implement signature generation, embedding, detection, and verification, with a stated robustness model.
+- Keep exploit delivery, payload execution, shellcode loaders, and weaponized polyglots out of scope. Focus on benign data hiding, watermarking, CTF, and authorized forensic analysis.
+
+### 13.3 GUI improvements
+
+The GUI remains a thin frontend over the engine; business logic and validation must live in reusable engine functions.
+
+1. Add clear sections/tabs for Encode, Decode, Universal Scan, Analyze/Steganalysis, Encryption, and Settings/About. Group methods by carrier and show only methods compatible with the selected cover.
+2. Show method availability accurately: implemented methods selectable; roadmap methods visible but disabled and labelled "planned".
+3. Add encryption controls for AES-256-GCM, KDF selection where supported, password confirmation when creating a payload, password visibility toggle, and clear warnings when encryption is disabled. Never display or persist passwords.
+4. Show estimated capacity, actual payload size, remaining capacity, expected output size, and warnings before embedding. Recalculate when the cover, method, or payload changes.
+5. Add progress reporting, cancellation where safe, and clear success/failure states. Long-running work must not freeze the window.
+6. Keep every Tkinter widget read/write on the main thread. Worker threads should send progress/results/errors through a thread-safe queue; the UI should consume them using the Tk event loop (for example, after()). Do not update widgets directly from worker threads.
+7. Add input/output path validation, overwrite confirmation, safe temporary-file handling, and clear handling for permission errors, disk-full conditions, and unsupported formats.
+8. Make Universal Scan results inspectable: method, confidence, byte offset, carrier, extracted filename/type, password-required state, and export action. Do not label heuristic findings as confirmed secrets.
+9. Improve accessibility and usability: resizable layout, sensible minimum size, keyboard navigation, readable status/error messages, and consistent light/dark styling.
+10. Keep CLI functionality available and ensure GUI and CLI call the same tested core APIs.
+
+### 13.4 Critical bug-fix and hardening backlog
+
+Prioritize these before adding many new algorithms:
+
+- **GUI thread safety:** audit every Tkinter call made from worker threads. Route all widget updates through the main event loop and add a test/manual stress procedure for repeated scans and cancellations.
+- **Git steganography safety:** before creating commits, detect staged and unstaged user changes. Refuse to commit unrelated staged content; preferably operate in an isolated temporary repository or a dedicated worktree. Do not modify the user's Git identity/configuration without explicit consent, and restore any temporary configuration.
+- **Archive/scanner resource limits:** cap recursion depth, archive member count, decompressed bytes, compression ratio, individual file size, and total scan budget. Detect ZIP bombs and cyclic/nested archive abuse. Fail safely with a resource-limit finding instead of exhausting memory or disk.
+- **Capacity correctness:** reconcile each method's capacity formula with the exact number of bits/bytes written by its encoder. In particular, review the extras/text encoding capacity estimate against its actual per-byte bit cost. Add boundary tests for exact-fit, one-byte-too-large, and empty payloads.
+- **Steganalysis correctness:** compute PSNR and related image metrics from decoded pixel arrays with matching dimensions/modes, not raw encoded file bytes. Label chi-square, entropy, and LSB heuristics as indicators rather than proof; add known-cover/known-stego test corpora and false-positive reporting.
+- **Container/parser hardening:** set strict maximum header, payload, and metadata sizes; validate lengths before slicing/allocating; reject malformed JSON, invalid encodings, integer overflow conditions, overlapping/truncated structures, and unsupported versions safely.
+- **Crypto envelope validation:** implement the validation and authenticated-header work in §13.1. Never treat CRC32 as tamper protection.
+- **File safety:** write outputs atomically to a new temporary file then rename; never overwrite the input; preserve original files on failure; enforce output path and size limits.
+- **PNG/format handling:** test all supported color types, bit depths, interlacing and transparency combinations; reject unsupported variants explicitly rather than silently corrupting them. Verify chunk CRCs and re-open outputs with independent decoders.
+- **PE code-cave handling:** validate section bounds, cave size, alignment, and file structure; do not imply the result is executable or self-extracting. Keep PE modification opt-in and operate on copies.
+- **Error handling:** replace broad exception swallowing with narrow exceptions and actionable user-facing errors; retain diagnostic details without leaking secrets.
+
+### 13.5 Release gates and verification
+
+For every new method or fix:
+
+1. Unit tests for encode/decode round-trip and deterministic framing.
+2. Boundary tests for capacity and malformed/truncated inputs.
+3. Corruption/tampering tests and wrong-password tests where encryption applies.
+4. Cross-format validation with independent parsers/viewers.
+5. Regression tests for all previously implemented methods.
+6. Resource-abuse tests for nested archives and oversized metadata/payloads.
+7. GUI manual tests on Windows and Linux where supported, including long tasks, repeated runs, cancellation, and error paths.
+8. Record measured payload capacity, image/audio quality, robustness after transformations, and false-positive/false-negative rates. Do not claim "robust", "undetectable", or "lossy-safe" without repeatable measurements.
+
+**Suggested order:** first fix GUI thread safety, Git staged-file safety, archive resource limits, capacity calculations, parser bounds, and crypto authentication; next complete encryption tests and GUI usability; then implement JPEG DCT/F5 and PVD; then DWT and robust luminance; then advanced audio and video; finally watermarking and lower-priority carrier families.
