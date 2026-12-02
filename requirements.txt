@@ -1,0 +1,4 @@
+# USTEGO dependencies. The engine is pure-stdlib; these are optional enhancements + packaging.
+cryptography>=41        # optional AES-256-GCM payload encryption (universal decoder can detect+unwrap)
+Pillow>=10              # optional extra image codecs for lsb-image fallback (PNG/BMP/PNM work without it)
+PyInstaller>=6          # only needed to build the Windows .exe (build_exe.bat)
