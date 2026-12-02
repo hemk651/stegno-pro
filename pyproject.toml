@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unistego"
+version = "0.1.0"
+description = "Universal steganography (Windows + Linux): universal encoder + auto-detecting universal decoder, GUI + CLI, from scratch."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "UniStego contributors" }]
+keywords = ["steganography", "lsb", "steganalysis", "universal", "windows", "gui"]
+classifiers = [
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Multimedia",
+    "Intended Audience :: Education",
+    "Intended Audience :: Information Technology",
+]
+# Core engine is pure stdlib. Optional extras add AES-GCM + extra image codecs.
+dependencies = []
+
+[project.optional-dependencies]
+full = ["cryptography>=41", "Pillow>=10"]
+windows = ["pyinstaller>=6"]
+build = ["build>=1", "pyinstaller>=6"]
+
+[project.scripts]
+unistego = "unistego.cli:main"
+
+[project.gui-scripts]
+unistego-gui = "unistego.gui:main"
+
+[project.urls]
+Homepage = "https://github.com/hemk651/stegno-pro"
+Repository = "https://github.com/hemk651/stegno-pro"
+
+[tool.setuptools]
+packages = ["unistego", "unistego.methods"]
+
+[tool.setuptools.package-data]
+unistego = ["py.typed"]
